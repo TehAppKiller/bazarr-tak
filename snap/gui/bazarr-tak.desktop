@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Bazarr-tak
+Comment=Open webUI
+Type=Application
+Exec=bazarr-tak
+Icon=${SNAP}/meta/gui/icon.png
