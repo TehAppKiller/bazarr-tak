@@ -61,7 +61,9 @@ package-repositories:
 apps:
   bazarr:
     extensions: [gpu]
-    command-chain: [snap/command-chain/gpu-2604-wrapper]
+    command-chain: 
+      - snap/command-chain/gpu-2604-wrapper
+      - bin/ffmpeg-wrapper # load ffmpeg environment
     command: bin/run-bazarr.sh
     daemon: simple
     restart-condition: always
@@ -72,8 +74,6 @@ apps:
       - removable-media
       - home # useless for now ; if snaps are allowed to read /home folder one day...
     environment:
-      LD_LIBRARY_PATH: $SNAP/ffmpeg/usr/lib/:$SNAP/ffmpeg/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/:$SNAP/ffmpeg/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/pulseaudio/:$SNAP/ffmpeg/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/sdl2-classic/:$LD_LIBRARY_PATH
-      PATH: $SNAP/ffmpeg/usr/bin/:$PATH
       PYTHONPATH: $SNAP/lib/python3.13/site-packages:$PYTHONPATH # Temp fix as python-plugin does not work ; as using python runtime with venv modules ; does NOT prevent python-plugin mess with the python env of snapcraft build
       
   # Snap store "Launch" button Open webservice url in default browser
@@ -98,6 +98,7 @@ parts:
       - PARTS_PYTHON_INTERPRETER: python3.13
     source: .
     override-pull: |
+    
       # Pull
       rm -rf $CRAFT_PART_SRC/{,.[!.],..?}*
       download_url=$(curl -sL https://api.github.com/repos/morpheus65535/bazarr/releases/latest | sed -nre "s/^.*\"browser_download_url\": \"([^\"]*)\".*/\1/p")
@@ -106,6 +107,7 @@ parts:
       
       craftctl default
     override-build: |
+    
       # Get Last Source Tag version and Check Snap (with same Source) version
       src_version=$(curl -sL https://api.github.com/repos/morpheus65535/bazarr/releases/latest | sed -nre "s/^.*\/download\/v([^\/]*)\/.*/\1/p")
       echo "Source last tag: ${src_version}"
@@ -152,6 +154,25 @@ parts:
       craftctl default
       chmod +rx $CRAFT_PRIME/bin/run-bazarr.sh
       chmod +rx $CRAFT_PRIME/bin/launch-browser.sh
+    
+  scripts: # ffmpeg-wrapper used to load ffmpeg environment
+    plugin: nil
+    override-build: |
+    
+      mkdir -p "$CRAFT_PART_INSTALL/bin"
+
+      cat > "$CRAFT_PART_INSTALL/bin/ffmpeg-wrapper" <<'EOF'
+      #!/bin/sh -e
+
+      if snapctl is-connected ffmpeg && [ -x "$SNAP/ffmpeg/bin/ffmpeg-init" ]; then
+          exec "$SNAP/ffmpeg/bin/ffmpeg-init" "$@"
+      else
+          echo "FFmpeg snap connection is missing. Program may not work as intended."
+          exec "$@"
+      fi
+      EOF
+
+      chmod +rx "$CRAFT_PART_INSTALL/bin/ffmpeg-wrapper"
 
   deps:
     plugin: nil
@@ -166,4 +187,14 @@ parts:
       #- libatlas3-base # =(blas+lapack) WAS required by numpy (included in binaries) and ffmpeg -> (externalized)
       #- libglu1-mesa # WAS required by ffmpeg caca ; caca removed from core26 ubuntu ffmpeg packages + externalized
       #- libglut3.12 # WAS required by ffmpeg caca ; caca removed from core26 ubuntu ffmpeg packages + externalized
+    prime:
+      # Clean stubs
+      - -usr/lib/${CRAFT_ARCH_TRIPLET_BUILD_FOR}/libexslt.so*
+      - -usr/lib/${CRAFT_ARCH_TRIPLET_BUILD_FOR}/libgccpp.so*
+      - -usr/lib/${CRAFT_ARCH_TRIPLET_BUILD_FOR}/libgctba.so*
+      - -usr/lib/${CRAFT_ARCH_TRIPLET_BUILD_FOR}/libicuio.so*
+      - -usr/lib/${CRAFT_ARCH_TRIPLET_BUILD_FOR}/libicutest.so*
+      - -usr/lib/${CRAFT_ARCH_TRIPLET_BUILD_FOR}/libobjc_gc.so*
+      - -usr/lib/${CRAFT_ARCH_TRIPLET_BUILD_FOR}/libgc.so*
+      - -usr/lib/${CRAFT_ARCH_TRIPLET_BUILD_FOR}/libicutu.so*
       
